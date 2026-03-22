@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kế Toán AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+  <div class="max-w-4xl mx-auto px-4 py-8">
+    <div class="flex flex-col h-screen max-h-[80vh]">
+      <div id="chatBox" class="flex-1 overflow-y-auto p-4 bg-gray-50 rounded-lg mb-4">
+        <div class="text-center text-gray-500">Chào bạn! Tôi là trợ lý kế toán. Hãy hỏi tôi về kế toán, công thức tính toán, hoặc bất kỳ câu hỏi nào liên quan.</div>
+      </div>
+      <div class="flex gap-2">
+        <input id="questionInput" type="text" placeholder="Nhập câu hỏi của bạn..." class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button id="sendBtn" class="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition">Gửi</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const formatMoney = (n) => {
+      if (!Number.isFinite(n)) return 'Không hợp lệ';
+      return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(n);
+    };
+
+    const knowledge = [
+      {
+        keywords: ['chào', 'xin chào', 'hello', 'hi', 'chào bạn'],
+        answer: () => `Tôi là Finiip, trợ lý kế toán AI. Tôi có thể giúp bạn với các câu hỏi về kế toán, công thức tính toán, bút toán, và kiến thức liên quan. Hãy hỏi tôi bất cứ điều gì về kế toán Việt Nam!`
+      },
+      {
+        keywords: ['khấu hao', 'tài sản', 'đường thẳng'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [cost, salvage, years] = nums;
+            const annual = (cost - salvage) / years;
+            return `Khấu hao đường thẳng:\n\nCông thức: (Nguyên giá - Giá trị thu hồi) / Thời gian sử dụng\n\nÁp dụng:\n- Nguyên giá: ${formatMoney(cost)}\n- Giá trị thu hồi: ${formatMoney(salvage)}\n- Thời gian sử dụng: ${formatMoney(years)} năm\n\n=> Khấu hao mỗi năm = ${formatMoney(annual)}\n=> Khấu hao mỗi tháng = ${formatMoney(annual / 12)}\n\nBút toán cơ bản cuối kỳ:\nNợ chi phí khấu hao\nCó hao mòn lũy kế`;
+          }
+          return `Khấu hao đường thẳng là phương pháp phân bổ đều giá trị phải khấu hao của tài sản cố định trong suốt thời gian sử dụng.\n\nCông thức:\nKhấu hao năm = (Nguyên giá - Giá trị thu hồi ước tính) / Thời gian sử dụng\n\nVí dụ: tài sản 120 triệu, thu hồi 20 triệu, dùng 5 năm\n=> Khấu hao năm = (120 - 20) / 5 = 20 triệu/năm.`;
+        }
+      },
+      {
+        keywords: ['khấu hao', 'giảm dần', 'số dư'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [cost, salvage, years] = nums;
+            const rate = 1 / years * 2; // approximate double declining
+            let bookValue = cost;
+            let totalDep = 0;
+            let result = `Khấu hao giảm dần (số dư giảm dần):\n\nCông thức: Khấu hao năm = Giá trị sổ sách đầu năm × Tỷ lệ khấu hao\nTỷ lệ ≈ 2 / Thời gian sử dụng\n\nÁp dụng:\n- Nguyên giá: ${formatMoney(cost)}\n- Giá trị thu hồi: ${formatMoney(salvage)}\n- Thời gian: ${formatMoney(years)} năm\n\nBảng khấu hao:\n`;
+            for (let i = 1; i <= years; i++) {
+              const dep = Math.max(bookValue * rate, 0);
+              const newBook = Math.max(bookValue - dep, salvage);
+              totalDep += dep;
+              result += `Năm ${i}: Khấu hao ${formatMoney(dep)}, Giá trị sổ sách ${formatMoney(newBook)}\n`;
+              bookValue = newBook;
+              if (bookValue <= salvage) break;
+            }
+            return result;
+          }
+          return `Khấu hao giảm dần là phương pháp khấu hao nhanh hơn ở những năm đầu, giảm dần theo thời gian.\n\nCông thức:\nKhấu hao năm = Giá trị sổ sách × Tỷ lệ khấu hao\nTỷ lệ thường = 2 / Thời gian sử dụng (phương pháp số dư giảm dần kép).`;
+        }
+      },
+      {
+        keywords: ['khấu hao', 'sản lượng'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 4) {
+            const [cost, salvage, totalUnits, currentUnits] = nums;
+            const depPerUnit = (cost - salvage) / totalUnits;
+            const dep = depPerUnit * currentUnits;
+            return `Khấu hao theo sản lượng:\n\nCông thức: Khấu hao = (Nguyên giá - Giá trị thu hồi) / Tổng sản lượng × Sản lượng kỳ\n\nÁp dụng:\n- Nguyên giá: ${formatMoney(cost)}\n- Giá trị thu hồi: ${formatMoney(salvage)}\n- Tổng sản lượng: ${formatMoney(totalUnits)}\n- Sản lượng kỳ: ${formatMoney(currentUnits)}\n\n=> Khấu hao mỗi đơn vị = ${formatMoney(depPerUnit)}\n=> Khấu hao kỳ = ${formatMoney(dep)}`;
+          }
+          return `Khấu hao theo sản lượng dựa trên mức sử dụng thực tế của tài sản.\n\nCông thức:\nKhấu hao kỳ = [(Nguyên giá - Giá trị thu hồi) / Tổng sản lượng dự kiến] × Sản lượng thực tế kỳ.`;
+        }
+      },
+      {
+        keywords: ['vat', 'thuế giá trị gia tăng', 'đầu ra', 'đầu vào'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 2) {
+            const [outputVat, inputVat] = nums;
+            return `Cách tính VAT phải nộp:\n\nVAT phải nộp = VAT đầu ra - VAT đầu vào được khấu trừ\n\nÁp dụng:\n- VAT đầu ra: ${formatMoney(outputVat)}\n- VAT đầu vào: ${formatMoney(inputVat)}\n\n=> VAT phải nộp = ${formatMoney(outputVat - inputVat)}`;
+          }
+          return `VAT đầu ra là thuế tính trên doanh thu bán ra. VAT đầu vào là thuế ghi trên hóa đơn mua vào được khấu trừ theo điều kiện luật thuế.\n\nCông thức cơ bản:\nVAT phải nộp = VAT đầu ra - VAT đầu vào được khấu trừ.`;
+        }
+      },
+      {
+        keywords: ['thuế tncn', 'thu nhập cá nhân'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 1) {
+            const [income] = nums;
+            let tax = 0;
+            if (income <= 5000000) tax = income * 0.05;
+            else if (income <= 10000000) tax = 250000 + (income - 5000000) * 0.1;
+            else if (income <= 18000000) tax = 750000 + (income - 10000000) * 0.15;
+            else if (income <= 32000000) tax = 1950000 + (income - 18000000) * 0.2;
+            else if (income <= 52000000) tax = 4750000 + (income - 32000000) * 0.25;
+            else if (income <= 80000000) tax = 9750000 + (income - 52000000) * 0.3;
+            else tax = 18150000 + (income - 80000000) * 0.35;
+            return `Thuế thu nhập cá nhân (TNCN) bậc thang:\n\nThu nhập: ${formatMoney(income)}\n=> Thuế TNCN = ${formatMoney(tax)}`;
+          }
+          return `Thuế TNCN tính theo bậc thang lũy tiến. Các mức thuế: 5%, 10%, 15%, 20%, 25%, 30%, 35% cho các khoảng thu nhập khác nhau.`;
+        }
+      },
+      {
+        keywords: ['lợi nhuận', 'doanh thu', 'chi phí'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 2) {
+            const [revenue, cost] = nums;
+            const profit = revenue - cost;
+            const margin = revenue ? (profit / revenue) * 100 : 0;
+            return `Tính lợi nhuận cơ bản:\n\nLợi nhuận = Doanh thu - Chi phí\n\nÁp dụng:\n- Doanh thu: ${formatMoney(revenue)}\n- Chi phí: ${formatMoney(cost)}\n\n=> Lợi nhuận = ${formatMoney(profit)}\n=> Biên lợi nhuận = ${formatMoney(margin)}%`;
+          }
+          return `Lợi nhuận là phần chênh lệch dương giữa doanh thu và tổng chi phí.\n\nCông thức:\nLợi nhuận = Doanh thu - Chi phí.`;
+        }
+      },
+      {
+        keywords: ['điểm hòa vốn', 'hòa vốn'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [fixedCost, sellingPrice, variableCost] = nums;
+            const contribution = sellingPrice - variableCost;
+            if (contribution <= 0) return 'Không thể tính điểm hòa vốn vì lãi trên biến phí phải lớn hơn 0.';
+            const units = fixedCost / contribution;
+            const revenue = units * sellingPrice;
+            return `Điểm hòa vốn:\n\nCông thức:\nSản lượng hòa vốn = Định phí / (Giá bán đơn vị - Biến phí đơn vị)\n\nÁp dụng:\n- Định phí: ${formatMoney(fixedCost)}\n- Giá bán đơn vị: ${formatMoney(sellingPrice)}\n- Biến phí đơn vị: ${formatMoney(variableCost)}\n\n=> Sản lượng hòa vốn = ${formatMoney(units)} đơn vị\n=> Doanh thu hòa vốn = ${formatMoney(revenue)}`;
+          }
+          return `Điểm hòa vốn là mức doanh thu hoặc sản lượng mà tại đó tổng doanh thu bằng tổng chi phí.\n\nCông thức sản lượng hòa vốn:\nĐịnh phí / (Giá bán đơn vị - Biến phí đơn vị).`;
+        }
+      },
+      {
+        keywords: ['giá vốn', 'cogs', 'fifo', 'lifo'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [begin, purchases, end] = nums;
+            const cogs = begin + purchases - end;
+            return `Giá vốn hàng bán (COGS):\n\nCông thức: COGS = Tồn đầu + Mua vào - Tồn cuối\n\nÁp dụng:\n- Tồn đầu: ${formatMoney(begin)}\n- Mua vào: ${formatMoney(purchases)}\n- Tồn cuối: ${formatMoney(end)}\n\n=> COGS = ${formatMoney(cogs)}\n\nLưu ý: Đây là phương pháp bình quân. FIFO và LIFO sẽ cho kết quả khác nhau tùy giá nhập.`;
+          }
+          return `Giá vốn hàng bán là trị giá của hàng hóa đã bán ra trong kỳ.\n\nCông thức phổ biến:\nCOGS = Tồn đầu kỳ + Mua trong kỳ - Tồn cuối kỳ\n\nCác phương pháp định giá tồn kho: FIFO (nhập trước xuất trước), LIFO (nhập sau xuất trước), bình quân gia quyền.`;
+        }
+      },
+      {
+        keywords: ['roe', 'roa', 'tỷ suất sinh lời'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 4) {
+            const [netIncome, totalAssets, equity] = nums;
+            const roa = (netIncome / totalAssets) * 100;
+            const roe = (netIncome / equity) * 100;
+            return `Tỷ suất sinh lời:\n\nROA = Lợi nhuận sau thuế / Tổng tài sản × 100%\nROE = Lợi nhuận sau thuế / Vốn chủ sở hữu × 100%\n\nÁp dụng:\n- Lợi nhuận sau thuế: ${formatMoney(netIncome)}\n- Tổng tài sản: ${formatMoney(totalAssets)}\n- Vốn chủ sở hữu: ${formatMoney(equity)}\n\n=> ROA = ${formatMoney(roa)}%\n=> ROE = ${formatMoney(roe)}%`;
+          }
+          return `ROA đo hiệu quả sử dụng tài sản tổng thể.\nROE đo hiệu quả sử dụng vốn của chủ sở hữu.\n\nCông thức:\nROA = Lợi nhuận sau thuế / Tổng tài sản bình quân\nROE = Lợi nhuận sau thuế / Vốn chủ sở hữu bình quân`;
+        }
+      },
+      {
+        keywords: ['bút toán', 'nợ', 'có', 'mua hàng'],
+        answer: () => `Bút toán mua hàng chưa thanh toán:\n\n1) Mua hàng nhập kho:\nNợ 152 Hàng hóa / 156 Nguyên liệu\nNợ 1331 Thuế GTGT được khấu trừ\nCó 331 Phải trả người bán\n\n2) Thanh toán:\nNợ 331 Phải trả người bán\nCó 111 Tiền mặt / 112 Tiền gửi\n\nLưu ý: Tài khoản cụ thể theo chế độ kế toán của doanh nghiệp.`
+      },
+      {
+        keywords: ['bút toán', 'bán hàng', 'doanh thu'],
+        answer: () => `Bút toán bán hàng thu tiền ngay:\n\n1) Bán hàng:\nNợ 111 Tiền mặt / 112 Tiền gửi\nNợ 333 Thuế GTGT phải nộp\nCó 511 Doanh thu bán hàng\n\n2) Xuất kho:\nNợ 632 Giá vốn hàng bán\nCó 152 Hàng hóa\n\nLưu ý: Nếu bán chịu, thay tiền bằng 131 Phải thu khách hàng.`
+      },
+      {
+        keywords: ['tồn kho', 'bình quân'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 2) {
+            const [begin, end] = nums;
+            const avg = (begin + end) / 2;
+            return `Tồn kho bình quân:\n\nCông thức: (Tồn đầu kỳ + Tồn cuối kỳ) / 2\n\nÁp dụng:\n- Tồn đầu: ${formatMoney(begin)}\n- Tồn cuối: ${formatMoney(end)}\n\n=> Bình quân = ${formatMoney(avg)}`;
+          }
+          return `Tồn kho bình quân dùng để tính chi phí lãi vay hoặc định giá.\n\nCông thức: (Tồn đầu + Tồn cuối) / 2`;
+        }
+      },
+      {
+        keywords: ['fifo', 'lifo', 'định giá tồn kho'],
+        answer: () => `FIFO (First In First Out): Hàng nhập trước xuất trước. Trong thời kỳ giá tăng, FIFO cho giá vốn thấp hơn, lợi nhuận cao hơn.\n\nLIFO (Last In First Out): Hàng nhập sau xuất trước. Trong thời kỳ giá tăng, LIFO cho giá vốn cao hơn, lợi nhuận thấp hơn, giảm thuế thu nhập.\n\nBình quân gia quyền: Giá vốn = Tổng trị giá / Tổng số lượng.`
+      },
+      {
+        keywords: ['chi phí sản xuất', 'giá thành'],
+        answer: () => `Giá thành sản xuất = Nguyên liệu trực tiếp + Lao động trực tiếp + Chi phí sản xuất gián tiếp\n\nGiá thành toàn bộ = Giá thành sản xuất + Chi phí bán hàng + Chi phí quản lý`
+      },
+      {
+        keywords: ['tài sản lưu động', 'tài sản cố định'],
+        answer: () => `Tài sản lưu động: Tiền, hàng tồn kho, phải thu khách hàng. Kỳ hạn < 1 năm.\n\nTài sản cố định: Máy móc, nhà xưởng, xe cộ. Kỳ hạn > 1 năm, khấu hao.`
+      },
+      {
+        keywords: ['nợ phải trả', 'nợ ngắn hạn', 'nợ dài hạn'],
+        answer: () => `Nợ ngắn hạn: Phải trả trong vòng 1 năm, như phải trả người bán, thuế phải nộp.\n\nNợ dài hạn: Trên 1 năm, như vay ngân hàng dài hạn.`
+      },
+      {
+        keywords: ['vốn chủ sở hữu'],
+        answer: () => `Vốn chủ sở hữu = Vốn góp + Lợi nhuận giữ lại - Lỗ lũy kế\n\nBao gồm: Vốn điều lệ, thặng dư vốn, lợi nhuận sau thuế chưa phân phối.`
+      },
+      {
+        keywords: ['báo cáo tài chính', 'bảng cân đối kế toán'],
+        answer: () => `Bảng cân đối kế toán: Tài sản = Nợ phải trả + Vốn chủ sở hữu\n\nBáo cáo kết quả kinh doanh: Doanh thu - Chi phí = Lợi nhuận\n\nBáo cáo lưu chuyển tiền tệ: Tiền từ hoạt động kinh doanh, đầu tư, tài trợ.`
+      },
+      {
+        keywords: ['thuế môn bài'],
+        answer: () => `Thuế môn bài dựa trên vốn điều lệ:\n- Dưới 10 tỷ: 2-3 triệu/năm\n- 10-50 tỷ: 5-10 triệu/năm\n- Trên 50 tỷ: 15-30 triệu/năm`
+      },
+      {
+        keywords: ['thuế thu nhập doanh nghiệp'],
+        answer: () => `Thuế TNDN: 20% trên lợi nhuận sau thuế TNCN, thuế GTGT, khấu hao.\n\nCông thức: Thuế = Lợi nhuận tính thuế × 20%`
+      },
+      {
+        keywords: ['hạch toán hàng bán bị trả lại'],
+        answer: () => `Bút toán hàng bán bị trả lại:\nNợ 521 Doanh thu bán hàng\nNợ 333 Thuế GTGT phải nộp\nCó 131 Phải thu khách hàng\n\nVà nhập lại kho:\nNợ 152 Hàng hóa\nCó 632 Giá vốn hàng bán`
+      },
+      {
+        keywords: ['chiết khấu thương mại'],
+        answer: () => `Chiết khấu thương mại: Giảm giá bán ghi trên hóa đơn.\n\nBút toán: Nợ 521 Doanh thu\nCó 111 Tiền mặt (giá sau chiết khấu)`
+      },
+      {
+        keywords: ['khoản mục phải thu'],
+        answer: () => `Phải thu khách hàng: Nợ 131\nPhải thu nội bộ: Nợ 136\nTiền ứng trước: Nợ 141`
+      },
+      {
+        keywords: ['khoản mục phải trả'],
+        answer: () => `Phải trả người bán: Có 331\nPhải trả công nhân viên: Có 334\nThuế phải nộp: Có 333`
+      },
+      {
+        keywords: ['lãi vay', 'chi phí lãi'],
+        answer: () => `Chi phí lãi vay: Nợ 635 Chi phí tài chính\nCó 341 Vay và nợ thuê tài chính`
+      },
+      {
+        keywords: ['trích lập dự phòng'],
+        answer: () => `Dự phòng nợ xấu: Nợ 629 Chi phí khác\nCó 139 Dự phòng nợ phải thu khó đòi`
+      },
+      {
+        keywords: ['phân phối lợi nhuận'],
+        answer: () => `Lợi nhuận sau thuế: Nợ 421 Lợi nhuận sau thuế\nCó 411 Lợi nhuận chưa phân phối\n\nPhân phối: Nợ 411\nCó 421 (thưởng, cổ tức)`
+      },
+      {
+        keywords: ['tỷ lệ thanh toán hiện hành'],
+        answer: () => `Tỷ lệ thanh toán hiện hành = Tài sản lưu động / Nợ ngắn hạn\n\nĐánh giá khả năng thanh toán ngắn hạn.`
+      },
+      {
+        keywords: ['tỷ lệ nợ'],
+        answer: () => `Tỷ lệ nợ = Tổng nợ / Tổng tài sản\n\nĐo lường mức độ sử dụng nợ để tài trợ tài sản.`
+      },
+      {
+        keywords: ['vòng quay hàng tồn kho'],
+        answer: () => `Vòng quay hàng tồn kho = Giá vốn hàng bán / Hàng tồn kho bình quân\n\nĐo hiệu quả quản lý tồn kho.`
+      },
+      {
+        keywords: ['vòng quay phải thu'],
+        answer: () => `Vòng quay phải thu = Doanh thu thuần / Phải thu bình quân\n\nĐo hiệu quả thu hồi công nợ.`
+      },
+      {
+        keywords: ['biên lợi nhuận gộp'],
+        answer: () => `Biên lợi nhuận gộp = (Doanh thu - Giá vốn) / Doanh thu × 100%\n\nĐo hiệu quả hoạt động kinh doanh.`
+      },
+      {
+        keywords: ['eps', 'lãi trên cổ phiếu'],
+        answer: () => `EPS = Lợi nhuận sau thuế / Số cổ phiếu lưu hành\n\nĐo lợi nhuận trên mỗi cổ phiếu.`
+      },
+      {
+        keywords: ['pe ratio'],
+        answer: () => `P/E = Giá cổ phiếu / EPS\n\nĐánh giá định giá cổ phiếu.`
+      },
+      {
+        keywords: ['hạch toán mua tscđ'],
+        answer: () => `Mua TSCĐ: Nợ 211 TSCĐ hữu hình\nCó 331 Phải trả người bán\n\nKhấu hao: Nợ 627 Chi phí khấu hao\nCó 214 Hao mòn lũy kế`
+      },
+      {
+        keywords: ['hạch toán bán tscđ'],
+        answer: () => `Bán TSCĐ: Nợ 111 Tiền mặt\nNợ 214 Hao mòn lũy kế\nCó 211 TSCĐ\nCó 711 Thu nhập khác\n\nLỗ: Nợ 811 Chi phí khác`
+      },
+      {
+        keywords: ['hạch toán lương'],
+        answer: () => `Trích lương: Nợ 622 Chi phí nhân sự\nCó 334 Phải trả công nhân viên\n\nThanh toán: Nợ 334\nCó 111 Tiền mặt`
+      },
+      {
+        keywords: ['hạch toán bảo hiểm'],
+        answer: () => `BHXH, BHYT, BHTN: Nợ 622\nCó 338 Phải trả BHXH, BHYT, BHTN`
+      },
+      {
+        keywords: ['hạch toán thuế'],
+        answer: () => `Thuế GTGT phải nộp: Nợ 333\nCó 131 Phải thu khách hàng (nếu bán chịu)\n\nThanh toán: Nợ 333\nCó 111`
+      },
+      {
+        keywords: ['hạch toán đầu tư'],
+        answer: () => `Đầu tư chứng khoán: Nợ 221 Đầu tư tài chính\nCó 111 Tiền mặt\n\nLãi: Nợ 136 Phải thu\nCó 711 Thu nhập khác`
+      },
+      {
+        keywords: ['hạch toán vay'],
+        answer: () => `Vay ngân hàng: Nợ 111\nCó 341 Vay và nợ\n\nLãi: Nợ 635\nCó 111 hoặc 338`
+      },
+      {
+        keywords: ['hạch toán góp vốn'],
+        answer: () => `Góp vốn bằng tiền: Nợ 111\nCó 411 Vốn chủ sở hữu\n\nBằng TSCĐ: Nợ 211\nCó 411`
+      },
+      {
+        keywords: ['hạch toán cổ tức'],
+        answer: () => `Trả cổ tức: Nợ 411 Lợi nhuận chưa phân phối\nCó 111 Tiền mặt`
+      },
+      {
+        keywords: ['hạch toán hàng tồn kho'],
+        answer: () => `Nhập kho: Nợ 152 Hàng hóa\nCó 331 Phải trả\n\nXuất kho: Nợ 632 Giá vốn\nCó 152`
+      },
+      {
+        keywords: ['hạch toán chi phí quảng cáo'],
+        answer: () => `Chi phí quảng cáo: Nợ 641 Chi phí bán hàng\nCó 111 Tiền mặt`
+      },
+      {
+        keywords: ['hạch toán chi phí sửa chữa'],
+        answer: () => `Sửa chữa TSCĐ: Nợ 627 Chi phí sửa chữa TSCĐ\nCó 111`
+      },
+      {
+        keywords: ['hạch toán chi phí văn phòng'],
+        answer: () => `Chi phí văn phòng: Nợ 642 Chi phí quản lý\nCó 111`
+      },
+      {
+        keywords: ['hạch toán thu nhập khác'],
+        answer: () => `Thu nhập từ lãi: Nợ 136 Phải thu\nCó 711 Thu nhập khác`
+      },
+      {
+        keywords: ['hạch toán chi phí khác'],
+        answer: () => `Chi phí phạt: Nợ 811 Chi phí khác\nCó 111`
+      },
+      {
+        keywords: ['hạch toán hàng mẫu'],
+        answer: () => `Xuất hàng mẫu: Nợ 641 Chi phí bán hàng\nCó 152 Hàng hóa`
+      },
+      {
+        keywords: ['hạch toán hàng hỏng'],
+        answer: () => `Hàng hỏng: Nợ 632 Giá vốn\nCó 152 Hàng hóa\n\nBồi thường: Nợ 138 Phải thu khác\nCó 711`
+      },
+      {
+        keywords: ['hạch toán giảm giá hàng bán'],
+        answer: () => `Giảm giá: Nợ 521 Doanh thu\nCó 111 Tiền mặt`
+      },
+      {
+        keywords: ['hạch toán hàng khuyến mãi'],
+        answer: () => `Xuất khuyến mãi: Nợ 641\nCó 152`
+      },
+      {
+        keywords: ['hạch toán nhập ngoại tệ'],
+        answer: () => `Mua ngoại tệ: Nợ 112 Ngoại tệ\nCó 111 VND\n\nChênh lệch tỷ giá: Nợ/Có 413`
+      },
+      {
+        keywords: ['hạch toán xuất ngoại tệ'],
+        answer: () => `Bán ngoại tệ: Nợ 111 VND\nCó 112 Ngoại tệ\n\nChênh lệch: Nợ/Có 413`
+      },
+      {
+        keywords: ['hạch toán bảo lãnh'],
+        answer: () => `Phí bảo lãnh: Nợ 635 Chi phí tài chính\nCó 338 Phải trả`
+      },
+      {
+        keywords: ['hạch toán ủy thác'],
+        answer: () => `Thu ủy thác: Nợ 111\nCó 338 Phải trả\n\nChi ủy thác: Nợ 338\nCó 111`
+      },
+      {
+        keywords: ['hạch toán ký quỹ'],
+        answer: () => `Gửi ký quỹ: Nợ 112 Tiền gửi có kỳ hạn\nCó 111`
+      },
+      {
+        keywords: ['hạch toán bảo hiểm tài sản'],
+        answer: () => `Phí bảo hiểm: Nợ 635\nCó 111\n\nBồi thường: Nợ 138\nCó 711`
+      },
+      {
+        keywords: ['hạch toán góp vốn liên doanh'],
+        answer: () => `Góp vốn: Nợ 221 Đầu tư\nCó 411 Vốn`
+      },
+      {
+        keywords: ['hạch toán cổ tức nhận'],
+        answer: () => `Cổ tức: Nợ 136 Phải thu\nCó 711 Thu nhập khác`
+      },
+      {
+        keywords: ['hạch toán lãi đầu tư'],
+        answer: () => `Lãi: Nợ 136\nCó 711`
+      },
+      {
+        keywords: ['hạch toán lỗ đầu tư'],
+        answer: () => `Lỗ: Nợ 811\nCó 221`
+      },
+      {
+        keywords: ['hạch toán thanh lý tscđ'],
+        answer: () => `Thanh lý: Nợ 111\nNợ 214 Hao mòn\nCó 211 TSCĐ\nCó 711\n\nLỗ: Nợ 811`
+      },
+      {
+        keywords: ['hạch toán nâng cấp tscđ'],
+        answer: () => `Nâng cấp: Nợ 211 TSCĐ\nCó 111\n\nKhấu hao bổ sung: Nợ 627\nCó 214`
+      },
+      {
+        keywords: ['hạch toán thuê tscđ'],
+        answer: () => `Thuê: Nợ 627 Chi phí thuê TSCĐ\nCó 111`
+      },
+      {
+        keywords: ['hạch toán cho thuê'],
+        answer: () => `Cho thuê: Nợ 515 Thu nhập cho thuê\nCó 338 Phải trả`
+      },
+      {
+        keywords: ['hạch toán bảo trì'],
+        answer: () => `Bảo trì: Nợ 627\nCó 111`
+      },
+      {
+        keywords: ['hạch toán kiểm kê'],
+        answer: () => `Thiếu hụt: Nợ 138\nCó 152\n\nThừa: Nợ 152\nCó 711`
+      },
+      {
+        keywords: ['hạch toán hàng gửi bán'],
+        answer: () => `Gửi bán: Nợ 155 Hàng gửi bán\nCó 152`
+      },
+      {
+        keywords: ['hạch toán hàng ký gửi'],
+        answer: () => `Nhận ký gửi: Nợ 155\nCó 338`
+      },
+      {
+        keywords: ['hạch toán hàng hóa viện trợ'],
+        answer: () => `Viện trợ: Nợ 152\nCó 711`
+      },
+      {
+        keywords: ['hạch toán quà biếu'],
+        answer: () => `Quà biếu: Nợ 641\nCó 152`
+      },
+      {
+        keywords: ['hạch toán hàng mẫu nhập'],
+        answer: () => `Nhập hàng mẫu: Nợ 641\nCó 331`
+      },
+      {
+        keywords: ['vat', 'thuế gtgt', 'tính vat', 'bài toán vat'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 2) {
+            const [price, vatRate] = nums;
+            const vat = price * vatRate / 100;
+            const total = price + vat;
+            return `Tính VAT:\n\nGiá chưa thuế: ${formatMoney(price)}\nTỷ lệ VAT: ${vatRate}%\n\nVAT phải nộp: ${formatMoney(vat)}\nTổng tiền: ${formatMoney(total)}\n\nBút toán:\nNợ 111 / 131\nNợ 333 Thuế GTGT phải nộp\nCó 511 Doanh thu`;
+          }
+          return `VAT = Giá trị hàng hóa × Tỷ lệ thuế\n\nVí dụ: Hàng 100 triệu, VAT 10% => VAT 10 triệu, tổng 110 triệu.`;
+        }
+      },
+      {
+        keywords: ['giá vốn', 'cogs', 'tính cogs', 'bài toán giá vốn'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [begin, purchases, end] = nums;
+            const cogs = begin + purchases - end;
+            return `Giá vốn hàng bán:\n\nTồn đầu: ${formatMoney(begin)}\nMua vào: ${formatMoney(purchases)}\nTồn cuối: ${formatMoney(end)}\n\nCOGS = ${formatMoney(cogs)}\n\nBút toán xuất kho:\nNợ 632 Giá vốn hàng bán\nCó 152 Hàng hóa`;
+          }
+          return `COGS = Tồn đầu + Mua vào - Tồn cuối\n\nSử dụng phương pháp FIFO, LIFO hoặc bình quân để định giá tồn kho.`;
+        }
+      },
+      {
+        keywords: ['lãi lỗ', 'lãi', 'lỗ', 'tính lãi lỗ', 'bài toán lãi lỗ'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 2) {
+            const [revenue, expenses] = nums;
+            const profit = revenue - expenses;
+            const type = profit >= 0 ? 'Lãi' : 'Lỗ';
+            return `Tính lãi/lỗ:\n\nDoanh thu: ${formatMoney(revenue)}\nChi phí: ${formatMoney(expenses)}\n\n${type}: ${formatMoney(Math.abs(profit))}\n\nBút toán kết chuyển:\nNợ 911 Lãi/lỗ\nCó 421 Lợi nhuận sau thuế (nếu lãi)\nHoặc ngược lại nếu lỗ.`;
+          }
+          return `Lãi = Doanh thu - Chi phí\nLỗ = Chi phí - Doanh thu\n\nLợi nhuận sau thuế = Lãi trước thuế - Thuế TNDN.`;
+        }
+      },
+      {
+        keywords: ['khấu hao', 'tính khấu hao', 'bài toán khấu hao'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [cost, salvage, years] = nums;
+            const annual = (cost - salvage) / years;
+            return `Khấu hao đường thẳng:\n\nNguyên giá: ${formatMoney(cost)}\nThu hồi: ${formatMoney(salvage)}\nNăm: ${years}\n\nKhấu hao/năm: ${formatMoney(annual)}\n\nTích lũy sau 3 năm: ${formatMoney(annual * 3)}`;
+          }
+          return `Khấu hao phân bổ chi phí tài sản cố định.\n\nĐường thẳng: (Nguyên giá - Thu hồi) / Năm\nGiảm dần: Sử dụng tỷ lệ kép.\nSản lượng: Dựa trên sản xuất thực tế.`;
+        }
+      },
+      {
+        keywords: ['xuất kho', 'fifo', 'bình quân', 'tính fifo', 'bài toán xuất kho'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 4) {
+            // Assume: cost1, qty1, cost2, qty2, sellQty
+            const [cost1, qty1, cost2, qty2, sellQty] = nums;
+            if (sellQty <= qty1) {
+              const cogs = sellQty * cost1;
+              return `FIFO xuất kho:\n\nLô 1: ${qty1} × ${formatMoney(cost1)}\nLô 2: ${qty2} × ${formatMoney(cost2)}\nXuất: ${sellQty}\n\nCOGS: ${formatMoney(cogs)} (từ lô 1)`;
+            } else {
+              const cogs1 = qty1 * cost1;
+              const remaining = sellQty - qty1;
+              const cogs2 = remaining * cost2;
+              return `FIFO: COGS = ${formatMoney(cogs1 + cogs2)}`;
+            }
+          }
+          return `FIFO: Xuất hàng nhập trước trước.\nBình quân: COGS = Tổng trị giá / Tổng số lượng.\n\nVí dụ FIFO: Nhập 100@10k, 200@12k, xuất 150 => COGS 100×10k + 50×12k = 1.6 triệu.`;
+        }
+      },
+      {
+        keywords: ['công nợ', 'phải thu', 'phải trả', 'tính công nợ', 'bài toán công nợ'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 2) {
+            const [sales, collections] = nums;
+            const receivables = sales - collections;
+            return `Công nợ phải thu:\n\nDoanh thu: ${formatMoney(sales)}\nThu tiền: ${formatMoney(collections)}\n\nPhải thu còn lại: ${formatMoney(receivables)}\n\nBút toán thu tiền:\nNợ 111\nCó 131 Phải thu khách hàng`;
+          }
+          return `Phải thu: Nợ 131 (khách hàng), 136 (nội bộ)\nPhải trả: Có 331 (nhà cung cấp), 334 (nhân viên)\n\nTỷ lệ thu hồi: Tiền thu / Phải thu đầu kỳ.`;
+        }
+      },
+      {
+        keywords: ['lãi vay', 'tính lãi vay', 'bài toán lãi vay'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [principal, rate, time] = nums;
+            const interest = principal * rate / 100 * time / 12; // monthly
+            return `Lãi vay:\n\nVốn: ${formatMoney(principal)}\nLãi suất: ${rate}%/năm\nThời gian: ${time} tháng\n\nLãi: ${formatMoney(interest)}\n\nBút toán:\nNợ 635 Chi phí lãi vay\nCó 338 Phải trả lãi`;
+          }
+          return `Lãi vay = Vốn × Lãi suất × Thời gian\n\nVí dụ: 100 triệu, 10%/năm, 6 tháng => Lãi 5 triệu.`;
+        }
+      },
+      {
+        keywords: ['lương', 'tính lương', 'bài toán lương'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 3) {
+            const [basic, overtime, bonus] = nums;
+            const total = basic + overtime + bonus;
+            const tax = total > 11000000 ? (total - 11000000) * 0.05 : 0; // simple
+            const net = total - tax;
+            return `Tính lương:\n\nLương cơ bản: ${formatMoney(basic)}\nLàm thêm: ${formatMoney(overtime)}\nThưởng: ${formatMoney(bonus)}\n\nTổng: ${formatMoney(total)}\nThuế TNCN: ${formatMoney(tax)}\nThực lãnh: ${formatMoney(net)}\n\nBút toán:\nNợ 622\nCó 334`;
+          }
+          return `Lương = Cơ bản + Làm thêm + Thưởng - Thuế TNCN\n\nBHXH 8%, BHYT 1.5%, BHTN 1% trên lương.`;
+        }
+      },
+      {
+        keywords: ['thuế tndn', 'tính thuế tndn', 'bài toán thuế tndn'],
+        answer: (q) => {
+          const nums = extractNumbers(q);
+          if (nums.length >= 1) {
+            const [profit] = nums;
+            const tax = profit * 0.2;
+            return `Thuế TNDN:\n\nLợi nhuận trước thuế: ${formatMoney(profit)}\nTỷ lệ: 20%\n\nThuế: ${formatMoney(tax)}\n\nBút toán:\nNợ 821 Thuế TNDN\nCó 333 Thuế phải nộp`;
+          }
+          return `Thuế TNDN = Lợi nhuận tính thuế × 20%\n\nLợi nhuận tính thuế = Lãi trước thuế - Các khoản miễn trừ.`;
+        }
+      }
+    ];
+
+    function extractNumbers(text) {
+      const matches = (text || '').match(/\d+[\d.,]*/g) || [];
+      return matches.map(v => {
+        let num = Number(v.replace(/\./g, '').replace(/,/g, '.'));
+        if (!Number.isNaN(num)) {
+          const lowerText = text.toLowerCase();
+          const index = lowerText.indexOf(v);
+          if (index !== -1) {
+            const after = lowerText.substring(index + v.length).trim();
+            if (after.startsWith('nghìn')) num *= 1000;
+            else if (after.startsWith('triệu')) num *= 1000000;
+            else if (after.startsWith('tỉ')) num *= 1000000000;
+          }
+        }
+        return num;
+      }).filter(v => !Number.isNaN(v));
+    }
+
+    function answerQuestion(question) {
+      const q = question.toLowerCase().trim();
+      if (!q) return 'Bạn chưa nhập câu hỏi.';
+
+      let best = null;
+      let bestScore = 0;
+
+      for (const item of knowledge) {
+        let score = 0;
+        for (const kw of item.keywords) {
+          if (q.includes(kw)) score += 1;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = item;
+        }
+      }
+
+      if (best && bestScore > 0) {
+        return best.answer(question);
+      }
+
+      // Try calculation
+      const hasNumbers = extractNumbers(q).length > 0;
+      const hasOperators = /[+\-*/÷×]/.test(q);
+      if (hasNumbers && hasOperators) {
+        try {
+          let expr = q.replace(/nghìn/g, '*1000').replace(/triệu/g, '*1000000').replace(/tỉ/g, '*1000000000').replace(/×/g, '*').replace(/÷/g, '/').replace(/[^0-9+\-*/().]/g, '');
+          const result = eval(expr);
+          if (!Number.isNaN(result) && Number.isFinite(result)) {
+            return `Kết quả tính toán: ${formatMoney(result)}`;
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      return `Tôi chưa có mẫu trả lời chính xác cho câu hỏi này trong bộ tri thức nội bộ.\n\nBạn hãy thử hỏi về:\n- Khấu hao (đường thẳng, giảm dần, sản lượng)\n- VAT, thuế TNCN, thuế TNDN\n- Lợi nhuận, lãi/lỗ, điểm hòa vốn\n- Giá vốn hàng bán, tồn kho, xuất kho (FIFO, bình quân)\n- ROA/ROE, các tỷ lệ tài chính\n- Bút toán Nợ/Có, công nợ, lãi vay, lương\n- Các hạch toán khác\n\n`;
+    }
+
+    const sendBtn = document.getElementById('sendBtn');
+    const questionInput = document.getElementById('questionInput');
+    const chatBox = document.getElementById('chatBox');
+
+    sendBtn.onclick = () => {
+      const question = questionInput.value.trim();
+      if (!question) return;
+
+      questionInput.disabled = true;
+      sendBtn.disabled = true;
+      chatBox.innerHTML = '<div class="text-center text-gray-500">Đang xử lý câu hỏi của bạn...</div>';
+
+      setTimeout(() => {
+        const answer = answerQuestion(question);
+        chatBox.innerHTML = `<div class="bg-white p-4 rounded-lg shadow-sm"><strong>Bạn:</strong> ${question}</div><div class="bg-blue-50 p-4 rounded-lg mt-2"><strong>AI:</strong><br>${answer.replace(/\n/g, '<br>')}</div>`;
+        questionInput.disabled = false;
+        sendBtn.disabled = false;
+        questionInput.value = '';
+      }, 3000);
+    };
+
+    questionInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') sendBtn.click();
+    });
+  </script>
+</body>
+</html>
